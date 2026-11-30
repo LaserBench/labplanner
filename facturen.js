@@ -76,7 +76,7 @@ async function load(force){
       if (!Db.online) await loadTestdata();
       const [p, c, i, o] = await Promise.all([Db.all('products'), Db.all('customers'), Db.all('invoices'), Db.all('payment_overviews')]);
       S.products = p.sort((a,b) => (a.sort || 0) - (b.sort || 0));
-      S.customers = c.sort((a,b) => (b.planner ? 1 : 0) - (a.planner ? 1 : 0) || a.company.localeCompare(b.company));
+      S.customers = c.sort((a,b) => (b.id === A.DEFAULT_CUST ? 1 : 0) - (a.id === A.DEFAULT_CUST ? 1 : 0) || (b.planner ? 1 : 0) - (a.planner ? 1 : 0) || a.company.localeCompare(b.company));
       S.invoices = i; S.overviews = o;
       if (!S.cust || !S.customers.some(x => x.id === S.cust)) S.cust = (S.customers.find(x => x.planner) || S.customers[0] || {}).id;
       S.loaded = true;
@@ -119,7 +119,9 @@ function linesForTask(t){
     }
   }
   const base = t.completedAt || t.updatedAt || '';
-  return L.filter(Boolean).map((l,i) => (l.sort = `${base}|${pad(i,3)}`, l));
+  // Klant met standaard btw (bijv. 21%): vrijgestelde producten krijgen dat tarief
+  const dv = cust(A.custOf(t)).default_vat;
+  return L.filter(Boolean).map((l,i) => { l.sort = `${base}|${pad(i,3)}`; if (dv && dv !== 'vrijgesteld' && l.vat === 'vrijgesteld') l.vat = dv; return l; });
 }
 const taskValue = t => linesForTask(t).reduce((s,l) => s + l.qty * l.price, 0);
 
@@ -155,13 +157,13 @@ function scheduleSync(){ clearTimeout(syncTimer); syncTimer = setTimeout(syncCon
 async function syncConcepts(){
   if (!A.isAdmin() || syncing) return;
   await load(); if (!S.loaded) return;
-  const pc = S.customers.find(c => c.planner); if (!pc) return;
+  if (!S.customers.length) return;
   syncing = true;
   try {
     const changed = new Map(), unlink = [];
-    // Opdracht weer open gezet of verwijderd: regels uit het concept halen
+    // Opdracht weer open gezet, verwijderd of naar een andere klant: regels uit het concept halen
     for (const inv of S.invoices.filter(i => i.status === 'concept')){
-      const keep = inv.lines.filter(l => { if (!l.taskId) return true; const t = A.Store.get(l.taskId); const ok = t && !t.deleted && t.status === 'done'; if (!ok && t) unlink.push(t.id); return ok; });
+      const keep = inv.lines.filter(l => { if (!l.taskId) return true; const t = A.Store.get(l.taskId); const ok = t && !t.deleted && t.status === 'done' && A.custOf(t) === inv.customer_id; if (!ok && t) unlink.push(t.id); return ok; });
       if (keep.length !== inv.lines.length){ inv.lines = keep; changed.set(inv.id, inv); }
     }
     for (const id of new Set(unlink)) linkTask(id, null, 'Van conceptfactuur gehaald');
@@ -169,16 +171,18 @@ async function syncConcepts(){
     S.incomplete = [];
     const done = A.Store.live().filter(t => BILLABLE.has(t.type) && !t.example && t.status === 'done' && !t.invoiceId && (t.completedAt || '') >= BILLING_START);
     for (const t of done){
-      const lines = linesForTask(t);
-      if (!lines.length){ S.incomplete.push(t); continue; }
+      const lines = linesForTask(t), cid = A.custOf(t);
+      if (!lines.length || !cust(cid).id){ S.incomplete.push(t); continue; }
       let inv;
       if (PER_PATIENT.has(t.type)){
         inv = S.invoices.find(i => i.id === 'T-' + t.id);
-        if (!inv){ inv = {id:'T-' + t.id, customer_id:pc.id, status:'concept', kind:'patient', lines, created_at:A.nowIso()}; S.invoices.push(inv); }
+        if (!inv){ inv = {id:'T-' + t.id, customer_id:cid, status:'concept', kind:'patient', lines, created_at:A.nowIso()}; S.invoices.push(inv); }
+        else if (inv.status !== 'concept'){ linkTask(t.id, inv.id, 'Aan bestaande factuur gekoppeld'); continue; }
+        else { inv.customer_id = cid; inv.lines = inv.lines.filter(l => l.taskId !== t.id).concat(lines); }
       } else {
-        const key = `${pc.id}:${t.type}`;
+        const key = `${cid}:${t.type}`;
         inv = S.invoices.find(i => i.open_key === key && i.status === 'concept');
-        if (!inv){ inv = {id:A.uid(), customer_id:pc.id, status:'concept', kind:t.type, open_key:key, lines:[], created_at:A.nowIso()}; S.invoices.push(inv); }
+        if (!inv){ inv = {id:A.uid(), customer_id:cid, status:'concept', kind:t.type, open_key:key, lines:[], created_at:A.nowIso()}; S.invoices.push(inv); }
         inv.lines = inv.lines.filter(l => l.taskId !== t.id).concat(lines).sort((a,b) => (a.sort || '').localeCompare(b.sort || ''));
       }
       changed.set(inv.id, inv);
@@ -670,7 +674,8 @@ function draw(){
     if (S.sel && !list.some(i => i.id === S.sel)) S.sel = null;
     if (!S.sel && list.length && innerWidth > 900) S.sel = list[0].id;
     const sel = list.find(i => i.id === S.sel);
-    const inc = st === 'concept' && c.planner && S.incomplete.length ? `<div class="bill-warn"><b>${S.incomplete.length} afgeronde ${S.incomplete.length === 1 ? 'opdracht mist' : 'opdrachten missen'} gegevens</b> (bijv. boven/onder of aantal implantaten) en ${S.incomplete.length === 1 ? 'staat' : 'staan'} daarom nog niet op een factuur. ${S.incomplete.slice(0,4).map(t => `<button type="button" class="linkbtn" data-task="${esc(t.id)}">${esc(A.typeLabel(t))} ${esc(t.patientNr || '')}</button>`).join(' ')}</div>` : '';
+    const miss = S.incomplete.filter(t => A.custOf(t) === S.cust);
+    const inc = st === 'concept' && miss.length ? `<div class="bill-warn"><b>${miss.length} afgeronde ${miss.length === 1 ? 'opdracht mist' : 'opdrachten missen'} gegevens</b> (bijv. boven/onder of aantal implantaten) en ${miss.length === 1 ? 'staat' : 'staan'} daarom nog niet op een factuur. ${miss.slice(0,4).map(t => `<button type="button" class="linkbtn" data-task="${esc(t.id)}">${esc(A.typeLabel(t))} ${esc(t.patientNr || '')}</button>`).join(' ')}</div>` : '';
     body = `${inc}<div class="bill-split${sel ? ' has-sel' : ''}"><div class="ic-list">${list.map(invCard).join('') || `<p class="hint bill-empty">${st === 'concept' ? (c.planner ? 'Geen concepten. Zodra je een opdracht op Klaar zet, staat de factuur hier klaar.' : 'Geen concepten. Maak er een met "+ Nieuwe factuur".') : 'Geen geaccepteerde facturen die nog verstuurd moeten worden.'}</p>`}</div>
       <div class="ie-wrap">${sel ? `<button type="button" class="btn ghost sm ie-back" data-act="back">← Terug naar de lijst</button>${editorHtml(sel)}` : '<p class="hint bill-empty">Kies een factuur.</p>'}</div></div>`;
   }
@@ -766,8 +771,11 @@ F('pdfDlg').addEventListener('click', e => { if (e.target === F('pdfDlg') || e.t
 window.addEventListener('lab:view', async e => {
   if (e.detail !== 'billing') return;
   view.innerHTML = '<p class="hint bill-empty">Facturatie laden…</p>';
+  const v = A.viewCust(); if (v) S.cust = v;
   await load(true); await syncConcepts(); draw();
 });
+// Andere agenda gekozen terwijl Facturatie openstaat: meteen die klant tonen
+window.addEventListener('lab:cust', () => { const v = A.viewCust(); if (v && !view.hidden){ S.cust = v; S.sel = null; draw(); } });
 window.addEventListener('lab:render', () => { if (A.isAdmin()) scheduleSync(); if (!view.hidden && S.tab === 'overzicht') draw(); });
 window.addEventListener('lab:ready', () => { if (A.isAdmin()){ S.loaded = false; scheduleSync(); } });
 if (A.isAdmin() && !A.ONLINE.url) scheduleSync();

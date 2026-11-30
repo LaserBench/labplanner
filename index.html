@@ -291,6 +291,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .chip.warnchip{background:var(--danger-soft);color:var(--danger);border-color:transparent}
 .ac-arch{font:700 10px var(--f-mono);color:var(--fg-3);margin-left:3px}
 .ac-more{font-size:11px;color:var(--fg-3)}
+.custpick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.custpick label{margin:0;font-size:12px;font-weight:700;color:var(--fg-2)}
+.custpick select{width:auto;min-width:220px;max-width:100%}
+.chip.cust{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--fg-2)}
+.chip.cust.other{background:var(--accent-soft);color:var(--accent);border-color:transparent}
 .lotbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .lotbox .mini{flex-basis:100%;font-size:11.5px;color:var(--fg-3);font-weight:600}
 /* onderdelen-navigatie en extra schermen */
@@ -438,11 +443,7 @@ body.dragging{user-select:none;-webkit-user-select:none}
     </div>
     <div class="top-actions">
       <span class="sync" id="syncBadge" role="status" title="">Alleen op dit apparaat</span>
-      <div class="seg who" role="group" aria-label="Wie gebruikt dit apparaat">
-        <span>Ik ben</span>
-        <button type="button" data-who="pap" aria-pressed="true">TPP Meurers</button>
-        <button type="button" data-who="eng" aria-pressed="false">NME Precision Technologies</button>
-      </div>
+      <div class="seg who" id="whoSeg" role="group" aria-label="Welke agenda" hidden></div>
       <button class="btn ghost" id="archiveBtn" type="button">Alle opdrachten</button>
       <button class="icon-btn" id="settingsBtn" type="button" aria-label="Instellingen" title="Instellingen"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
@@ -490,6 +491,7 @@ body.dragging{user-select:none;-webkit-user-select:none}
 <form class="composer" id="composer" novalidate hidden>
   <div class="comp-title">Nieuwe opdracht in <span id="cStatusLbl" class="spill s-todo"><i></i>Te doen</span></div>
   <div class="tchips" id="cTypes" role="radiogroup" aria-label="Opdrachttype"></div>
+  <div class="custpick" id="cCustWrap" hidden><label for="cCust">Klant</label><select id="cCust"></select></div>
   <div class="details" id="cDetails" data-pfx="c"></div>
   <div class="cgrid">
     <div><label for="cDate">Klaar op</label><input type="date" id="cDate"><div class="daychips" id="cDays"></div></div>
@@ -518,6 +520,7 @@ body.dragging{user-select:none;-webkit-user-select:none}
         <legend>Opdrachttype</legend>
         <div class="tchips" id="fTypes"></div>
       </fieldset>
+      <div class="custpick" id="fCustWrap" hidden><label class="lbl" for="fCust">Klant</label><select id="fCust"></select><span class="hint" id="fCustHint"></span></div>
       <div class="details" id="fDetails" data-pfx="f"></div>
       <div class="row3">
         <div><label class="lbl" for="fDate">Klaar op</label><input id="fDate" type="date"></div>
@@ -654,7 +657,7 @@ const STATUSES = [{k:'busy',label:'Mee bezig'},{k:'todo',label:'Te doen'},{k:'wa
 const PRIOS = [{k:'urgent',label:'Spoed'},{k:'high',label:'Hoog'},{k:'normal',label:'Normaal'},{k:'low',label:'Laag'},{k:'',label:'Geen'}];
 const DOW = ['ma','di','wo','do','vr','za','zo'];
 const MON = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-const FIELD_NAMES = {type:'type',typeCustom:'omschrijving',shade:'tandkleur',shadeCustom:'tandkleur',patientNr:'patiëntnummer',patientName:'naam',patients:'patiënten',arches:'bogen',steg:'steg',scanSteg:'ontwerp steg',dueDate:'datum',dueTime:'tijd',status:'status',assignee:'voor',priority:'prioriteit',note:'notitie'};
+const FIELD_NAMES = {type:'type',typeCustom:'omschrijving',shade:'tandkleur',shadeCustom:'tandkleur',patientNr:'patiëntnummer',patientName:'naam',patients:'patiënten',arches:'kaken',customer:'klant',steg:'steg',scanSteg:'ontwerp steg',dueDate:'datum',dueTime:'tijd',status:'status',assignee:'voor',priority:'prioriteit',note:'notitie'};
 const MULTI = new Set(['tryin','lepel']);          // meerdere patiënten per opdracht
 const ARCH_TYPES = new Set(['base','imm']);        // boven/onder per patiënt
 const ADMIN_EMAIL = 'info@nmept.com';              // ziet Facturatie en Lotnummers
@@ -695,6 +698,45 @@ if (settings.names.eng === 'Engineer') settings.names.eng = DEFAULT_NAMES.eng;
 const saveSettings = () => writeLS(SET_KEY, settings);
 const personName = k => settings.names[k] || 'Niemand';
 
+/* ---------- klanten met een eigen agenda ----------
+   Een opdracht zonder klant hoort bij K00002. De namen van andere klanten komen uit de
+   database (alleen leesbaar voor de beheerder) en staan niet in deze publieke code.
+   settings.me: 'pap' = agenda van K00002, 'eng' = alle klanten, anders een klantnummer. */
+const DEFAULT_CUST = 'K00002';
+const CUST_KEY = 'labplanner.customers.v1';
+const custOf = t => t.customer || DEFAULT_CUST;
+const Customers = {
+  list: [],      // andere klanten met planner = true
+  init(){ this.list = readLS(CUST_KEY) || []; },
+  async load(){
+    let rows = null;
+    if (Sync.client){
+      if (!isAdmin()){ this.list = []; writeLS(CUST_KEY, []); return; }
+      const {data, error} = await Sync.client.from('customers').select('id,company,short_name,planner');
+      if (error) return;
+      rows = data;
+    } else if (!ONLINE.url){
+      try { const r = await fetch('testdata.json', {cache:'no-store'}); if (r.ok) rows = (await r.json()).customers; } catch(e){}
+    }
+    if (!rows) return;
+    this.list = rows.filter(c => c.planner && c.id !== DEFAULT_CUST).map(c => ({id:c.id, name:c.short_name || c.company})).sort((a,b) => a.name.localeCompare(b.name));
+    writeLS(CUST_KEY, this.list);
+  },
+  all(){ return [{id:DEFAULT_CUST, name:personName('pap')}].concat(isAdmin() ? this.list : []); },
+  name(id){ const c = this.all().find(x => x.id === id); return c ? c.name : id; },
+  multi(){ return this.all().length > 1; }
+};
+// null = alle klanten tonen
+function viewCust(){
+  if (!isAdmin() || settings.me === 'pap') return DEFAULT_CUST;
+  if (settings.me === 'eng') return null;
+  return Customers.all().some(c => c.id === settings.me) ? settings.me : null;
+}
+const inView = t => { const v = viewCust(); return v === null || custOf(t) === v; };
+// Wie er werkt: in de agenda van een andere klant ben je zelf (NME) aan het werk
+const actor = () => !isAdmin() || settings.me === 'pap' ? 'pap' : 'eng';
+const custChip = t => viewCust() === null && Customers.multi() ? `<span class="chip cust${custOf(t) === DEFAULT_CUST ? '' : ' other'}" title="Klant: ${esc(Customers.name(custOf(t)))}">${esc(Customers.name(custOf(t)))}</span>` : '';
+
 /* ---------- opslag ----------
    Nu lokaal in deze browser. Hier wordt later de gedeelde online database aangesloten. */
 const Store = {
@@ -718,7 +760,8 @@ const Store = {
   put(t){ t.updatedAt = nowIso(); this.replace(t); this.save(); Sync.push([t]); Patients.touch(t); render(); },
   replace(t){ const i = this.tasks.findIndex(x => x.id === t.id); if (i < 0) this.tasks.push(t); else this.tasks[i] = t; },
   removeHard(pred){ const gone = this.tasks.filter(pred).map(t => t.id); this.tasks = this.tasks.filter(t => !pred(t)); this.save(); Sync.remove(gone); render(); },
-  live(){ return this.tasks.filter(t => !t.deleted); }
+  live(){ return this.tasks.filter(t => !t.deleted); },        // alle klanten (facturatie)
+  shown(){ return this.live().filter(inView); }                // alleen de gekozen agenda
 };
 
 /* ---------- synchronisatie met de online database ---------- */
@@ -741,8 +784,15 @@ const Sync = {
     const {data, error} = await this.client.from('tasks').select('id,data');
     if (error){ this.state = 'offline'; updateSyncBadge(error.message); return; }
     const remote = new Map(data.map(r => [r.id, r.data]));
-    // Lokale opdrachten die nog niet online staan (of nog niet verstuurd waren) gaan alsnog mee.
-    const up = Store.tasks.filter(t => !t.example && (!remote.has(t.id) || (this.pending[t.id] && (t.updatedAt||'') > (remote.get(t.id).updatedAt||''))));
+    // Een ander account dan de beheerder houdt alleen opdrachten van de eigen klant over
+    if (!isAdmin()){
+      Store.tasks.filter(t => custOf(t) !== DEFAULT_CUST).forEach(t => delete this.pending[t.id]);
+      Store.tasks = Store.tasks.filter(t => custOf(t) === DEFAULT_CUST); this.savePending();
+    }
+    await Customers.load();
+    // Alleen wijzigingen die nog niet verstuurd waren gaan alsnog mee. Staat iets wel lokaal maar niet (meer) online,
+    // dan is het elders verwijderd of naar een andere klant verplaatst: niet opnieuw uploaden.
+    const up = Store.tasks.filter(t => !t.example && this.pending[t.id] && (!remote.has(t.id) || (t.updatedAt||'') > (remote.get(t.id).updatedAt||'')));
     up.forEach(t => remote.set(t.id, t));
     Store.tasks = [...remote.values()];
     Store.save();
@@ -756,15 +806,16 @@ const Sync = {
     window.dispatchEvent(new Event('lab:ready'));
   },
   async syncPatients(){
-    const {data, error} = await this.client.from('patients').select('nr,name,created_at,created_by,last_used_at');
-    if (error) return; // tabel nog niet aangemaakt: lokaal blijven bijhouden
+    const {data, error} = await this.client.from('patients').select('customer,nr,name,created_at,created_by,last_used_at');
+    if (error) return; // tabel nog niet bijgewerkt: lokaal blijven bijhouden
     const remote = {};
-    data.forEach(r => remote[r.nr] = Patients.fromRow(r));
+    data.forEach(r => { const p = Patients.fromRow(r); remote[Patients.key(p.customer, p.nr)] = p; });
     const up = [];
-    for (const p of Object.values(Patients.map)){
-      const r = remote[p.nr];
-      if (!r){ remote[p.nr] = p; up.push(p); }
-      else if ((p.lastUsedAt||'') > (r.lastUsedAt||'')){ remote[p.nr] = Object.assign({}, r, {name:p.name || r.name, lastUsedAt:p.lastUsedAt}); up.push(remote[p.nr]); }
+    for (const [k, p] of Object.entries(Patients.map)){
+      if (!isAdmin() && p.customer !== DEFAULT_CUST) continue;
+      const r = remote[k];
+      if (!r){ remote[k] = p; up.push(p); }
+      else if ((p.lastUsedAt||'') > (r.lastUsedAt||'')){ remote[k] = Object.assign({}, r, {name:p.name || r.name, lastUsedAt:p.lastUsedAt}); up.push(remote[k]); }
     }
     Patients.map = remote;
     for (const t of Store.tasks) for (const p of Patients.absorb(t)) if (!up.includes(p)) up.push(p);
@@ -776,9 +827,9 @@ const Sync = {
     this.client.from('patients').upsert(Patients.toRow(p)).then(({error}) => { if (error) console.warn('Patiënt opslaan mislukt', error.message); });
   },
   async push(list){
-    if (!this.client || !list.length) return;
+    if (!ONLINE.url || !list.length) return;
     list.forEach(t => this.pending[t.id] = true); this.savePending();
-    if (this.state === 'login') return;
+    if (!this.client || this.state === 'login') return;
     const {error} = await this.client.from('tasks').upsert(list.map(t => ({id:t.id, data:t, updated_at:t.updatedAt || nowIso()})));
     if (error){ this.state = 'offline'; updateSyncBadge(error.message); return; }
     list.forEach(t => delete this.pending[t.id]); this.savePending();
@@ -799,8 +850,8 @@ const Sync = {
         Store.save(); render();
       })
       .on('postgres_changes', {event:'*', schema:'public', table:'patients'}, p => {
-        if (p.eventType === 'DELETE'){ if (p.old && p.old.nr) delete Patients.map[p.old.nr]; }
-        else if (p.new && p.new.nr){ Patients.map[p.new.nr] = Patients.fromRow(p.new); }
+        if (p.eventType === 'DELETE'){ if (p.old && p.old.nr) delete Patients.map[Patients.key(p.old.customer || DEFAULT_CUST, p.old.nr)]; }
+        else if (p.new && p.new.nr){ const x = Patients.fromRow(p.new); Patients.map[Patients.key(x.customer, x.nr)] = x; }
         Patients.save();
       })
       .subscribe(st => { if (st === 'SUBSCRIBED' && this.state !== 'login'){ this.retry(); } });
@@ -814,29 +865,31 @@ const Sync = {
   }
 };
 /* ---------- patiënten (eigen lijst, basis voor facturen per patiënt) ---------- */
-const PAT_KEY = 'labplanner.patients.v1';
+const PAT_KEY = 'labplanner.patients.v2';   // v2: per klant (hetzelfde nummer kan bij twee klanten voorkomen)
 const Patients = {
   map:{},
+  key: (customer, nr) => `${customer}|${nr}`,
+  find(customer, nr){ return this.map[this.key(customer, nr)]; },
   init(){ this.map = readLS(PAT_KEY) || {}; for (const t of Store.tasks) this.absorb(t); this.save(); },
   save(){ writeLS(PAT_KEY, this.map); },
   // Neemt de patiënt(en) uit een opdracht over; geeft de patiënten terug die veranderden.
   absorb(t){
     if (t.example && ONLINE.url) return [];
-    const at = t.updatedAt || t.createdAt || nowIso(), changed = [];
+    const at = t.updatedAt || t.createdAt || nowIso(), customer = custOf(t), changed = [];
     for (const p of ptList(t)){
       const nr = (p.nr || '').trim(); if (!nr) continue;
-      const cur = this.map[nr];
-      if (!cur){ changed.push(this.map[nr] = {nr, name:p.name || '', createdAt:t.createdAt || at, createdBy:t.createdBy || '', lastUsedAt:at}); continue; }
+      const k = this.key(customer, nr), cur = this.map[k];
+      if (!cur){ changed.push(this.map[k] = {customer, nr, name:p.name || '', createdAt:t.createdAt || at, createdBy:t.createdBy || '', lastUsedAt:at}); continue; }
       if (at > (cur.lastUsedAt || '')){ cur.lastUsedAt = at; if (p.name) cur.name = p.name; changed.push(cur); }
       else if (!cur.name && p.name){ cur.name = p.name; changed.push(cur); }
     }
     return changed;
   },
   touch(t){ const ps = this.absorb(t); this.save(); ps.forEach(p => Sync.pushPatient(p)); },
-  fromRow: r => ({nr:r.nr, name:r.name || '', createdAt:r.created_at, createdBy:r.created_by || '', lastUsedAt:r.last_used_at}),
-  toRow: p => ({nr:p.nr, name:p.name || '', created_at:p.createdAt || nowIso(), created_by:p.createdBy || null, last_used_at:p.lastUsedAt || nowIso(), updated_at:nowIso()}),
+  fromRow: r => ({customer:r.customer || DEFAULT_CUST, nr:r.nr, name:r.name || '', createdAt:r.created_at, createdBy:r.created_by || '', lastUsedAt:r.last_used_at}),
+  toRow: p => ({customer:p.customer || DEFAULT_CUST, nr:p.nr, name:p.name || '', created_at:p.createdAt || nowIso(), created_by:p.createdBy || null, last_used_at:p.lastUsedAt || nowIso(), updated_at:nowIso()}),
   // Laatst gebruikt bovenaan; bij typen eerst nummers die zo beginnen, dan namen.
-  search(q){
+  search(q, customer){
     q = (q || '').trim().toLowerCase();
     const score = p => {
       if (!q) return 0;
@@ -848,7 +901,7 @@ const Patients = {
       if (nm.includes(q)) return 1;
       return -1;
     };
-    return Object.values(this.map).map(p => ({p, s:score(p)})).filter(x => x.s >= 0)
+    return Object.values(this.map).filter(p => p.customer === customer).map(p => ({p, s:score(p)})).filter(x => x.s >= 0)
       .sort((a,b) => b.s - a.s || (b.p.lastUsedAt||'').localeCompare(a.p.lastUsedAt||'')).slice(0, 8).map(x => x.p);
   }
 };
@@ -891,12 +944,12 @@ const Lots = {
     if (r) r.activatedAt = at; else this.rows.push(r = {material, lot, createdAt:at, activatedAt:at});
     this.save();
     if (Sync.client){
-      const {error} = await Sync.client.from('lots').upsert({material, lot, created_at:r.createdAt, activated_at:at, created_by:settings.me});
+      const {error} = await Sync.client.from('lots').upsert({material, lot, created_at:r.createdAt, activated_at:at, created_by:actor()});
       if (error) toast('Lotnummer online opslaan mislukt: ' + error.message);
     }
   }
 };
-const isAdmin = () => Sync.client ? Sync.email === ADMIN_EMAIL : true;
+const isAdmin = () => ONLINE.url ? Sync.email === ADMIN_EMAIL : true;
 
 window.addEventListener('online', () => Sync.retry());
 setInterval(() => Sync.retry(), 30000);
@@ -912,7 +965,7 @@ function showLogin(){ if (!F('loginDlg').open){ F('lErr').hidden = true; F('logi
 function commit(t, what, msg){
   const prev = Store.get(t.id);
   const before = prev ? clone(prev) : null;
-  if (what) t.history = (t.history || []).concat([{at:nowIso(), by:settings.me, what}]);
+  if (what) t.history = (t.history || []).concat([{at:nowIso(), by:actor(), what}]);
   Store.put(t);
   if (msg) toast(msg, before ? () => { Store.put(before); toast('Teruggezet'); } : () => { Store.removeHard(x => x.id === t.id); toast('Teruggezet'); });
 }
@@ -930,6 +983,7 @@ const archShort = p => p.boven && p.onder ? 'B+O' : p.boven ? 'B' : p.onder ? 'O
 const unitCount = t => (t.patients || []).reduce((n,p) => n + (p.boven ? 1 : 0) + (p.onder ? 1 : 0), 0);
 function detailChips(t){
   const c = [];
+  const cc = custChip(t); if (cc) c.push(cc);
   if (t.type === 'scan' && t.scanSteg) c.push('<span class="chip scanflag">INCL. ONTWERP STEG</span>');
   if (ARCH_TYPES.has(t.type) && t.arches){
     for (const a of ['boven','onder']){
@@ -945,7 +999,7 @@ function detailChips(t){
   const sc = shadeChip(t); if (sc) c.push(sc);
   return c.join('');
 }
-const searchText = t => [typeLabel(t), shadeLabel(t), t.note, ...ptList(t).flatMap(p => [p.nr, p.name])].join(' ').toLowerCase();
+const searchText = t => [typeLabel(t), Customers.name(custOf(t)), shadeLabel(t), t.note, ...ptList(t).flatMap(p => [p.nr, p.name])].join(' ').toLowerCase();
 function statusIcon(k, size){
   const s = size || 16;
   const box = `width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true"`;
@@ -1008,7 +1062,10 @@ function renderTop(){
   F('weekNo').textContent = `Week ${isoWeek(weekStart)}`;
   const same = weekStart.getMonth() === end.getMonth();
   F('weekRange').textContent = `${weekStart.getDate()}${same ? '' : ' ' + MON[weekStart.getMonth()]} – ${end.getDate()} ${MON[end.getMonth()]} ${end.getFullYear()}`;
-  document.querySelectorAll('.who button').forEach(b => { b.textContent = personName(b.dataset.who); b.setAttribute('aria-pressed', String(b.dataset.who === settings.me)); });
+  const who = [['pap', personName('pap')]].concat(Customers.list.map(c => [c.id, c.name]), [['eng', personName('eng')]]);
+  const v = viewCust(), cur = v === null ? 'eng' : v === DEFAULT_CUST ? 'pap' : v;
+  F('whoSeg').hidden = !isAdmin();
+  F('whoSeg').innerHTML = '<span>Ik ben</span>' + who.map(([k, n]) => `<button type="button" data-who="${esc(k)}" aria-pressed="${k === cur}"${k === 'eng' ? ' title="Alle klanten"' : ''}>${esc(n)}</button>`).join('');
   F('exBanner').hidden = !Store.tasks.some(t => t.example);
 }
 
@@ -1023,7 +1080,7 @@ function acardHtml(t){
 }
 
 function renderWeek(){
-  const ds = days(), td = todayStr(), live = Store.live();
+  const ds = days(), td = todayStr(), live = Store.shown();
   weekEl.style.setProperty('--cols', ds.map((_,i) => i >= 5 ? 'minmax(130px,.7fr)' : 'minmax(165px,1fr)').join(' '));
   weekEl.innerHTML = ds.map(d => {
     const dt = parseYmd(d);
@@ -1061,10 +1118,10 @@ let comp = {open:false, status:'todo'};
 function renderList(){
   document.body.appendChild(composer);
   const q = F('listSearch').value.trim().toLowerCase();
-  let live = Store.live();
-  if (settings.scope === 'mine') live = live.filter(t => t.assignee === settings.me);
+  let live = Store.shown();
+  if (settings.scope === 'mine') live = live.filter(t => t.assignee === actor());
   if (q) live = live.filter(t => searchText(t).includes(q));
-  const overN = Store.live().filter(t => dueState(t) === 'over').length;
+  const overN = Store.shown().filter(t => dueState(t) === 'over').length;
   F('overChip').hidden = !overN; F('overChip').textContent = `${overN} te laat`;
   if (comp.open && settings.collapsed[comp.status]) settings.collapsed[comp.status] = false;
   listEl.innerHTML = STATUSES.map(s => {
@@ -1132,7 +1189,7 @@ document.addEventListener('click', e => {
   const pm = e.target.closest('[data-prio-menu]');
   if (pm){ const t = Store.get(pm.dataset.prioMenu); if (t) openMenu(pm, PRIOS.map(p => ({value:p.k, label:p.label, icon:flagSvg(p.k), sel:(t.priority||'') === p.k})), v => { if ((t.priority||'') !== v) setField(t.id, {priority:v}, `Prioriteit: ${prioLabel(v)}`, `Prioriteit: ${prioLabel(v)}`); }); return; }
   const am = e.target.closest('[data-assign-menu]');
-  if (am){ const t = Store.get(am.dataset.assignMenu); if (t) openMenu(am, ['pap','eng',''].map(k => ({value:k, label:k ? personName(k) : 'Niemand', icon:avatar(k,true), sel:(t.assignee||'') === k})), v => { if ((t.assignee||'') !== v) setField(t.id, {assignee:v}, `Voor: ${personName(v)}`, `Toegewezen aan ${personName(v)}`); }); return; }
+  if (am){ const t = Store.get(am.dataset.assignMenu); if (t) openMenu(am, (custOf(t) === DEFAULT_CUST ? ['pap','eng',''] : ['eng','']).map(k => ({value:k, label:k ? personName(k) : 'Niemand', icon:avatar(k,true), sel:(t.assignee||'') === k})), v => { if ((t.assignee||'') !== v) setField(t.id, {assignee:v}, `Voor: ${personName(v)}`, `Toegewezen aan ${personName(v)}`); }); return; }
   const tg = e.target.closest('[data-toggle]');
   if (tg){ const k = tg.dataset.toggle; settings.collapsed[k] = !settings.collapsed[k]; if (settings.collapsed[k] && comp.open && comp.status === k) comp.open = false; saveSettings(); renderList(); return; }
   const add = e.target.closest('[data-add]');
@@ -1162,7 +1219,23 @@ F('cTypes').innerHTML = typeChipsHtml('ctype');
 F('fTypes').innerHTML = typeChipsHtml('ftype');
 F('fStatus').innerHTML = STATUSES.map(s => `<label><input type="radio" name="fstatus" value="${s.k}">${statusIcon(s.k)}${s.label}</label>`).join('');
 const timeOpts = '<option value="">Geen tijd (einde dag)</option>' + TIMES.map(t => `<option value="${t}">${t}</option>`).join('');
-const assignOpts = () => `<option value="eng">${esc(personName('eng'))}</option><option value="pap">${esc(personName('pap'))}</option><option value="">Niemand</option>`;
+const assignOpts = c => `<option value="eng">${esc(personName('eng'))}</option>${c && c !== DEFAULT_CUST ? '' : `<option value="pap">${esc(personName('pap'))}</option>`}<option value="">Niemand</option>`;
+// Klantkeuze in een formulier (pfx c = aanmaken, f = bewerken). Alleen zichtbaar als er iets te kiezen valt.
+function fillCust(pfx, value, locked){
+  const sel = F(pfx + 'Cust'), all = Customers.all();
+  const opts = all.some(c => c.id === value) || !value ? all : all.concat([{id:value, name:value}]);
+  const fixed = pfx === 'c' ? viewCust() : null;
+  sel.innerHTML = (value ? '' : '<option value="">Kies een klant…</option>') + opts.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  sel.value = value || ''; sel.disabled = !!locked;
+  F(pfx + 'CustWrap').hidden = !isAdmin() || all.length < 2 || !!fixed;
+  fillAssign(pfx);
+}
+function fillAssign(pfx){
+  const a = F(pfx + 'Assignee'), was = a.value;
+  a.innerHTML = assignOpts(F(pfx + 'Cust').value);
+  a.value = [...a.options].some(o => o.value === was) ? was : 'eng';
+}
+['c','f'].forEach(pfx => F(pfx + 'Cust').addEventListener('change', () => fillAssign(pfx)));
 const prioOpts = PRIOS.map(p => `<option value="${p.k}">${p.label}</option>`).join('');
 const radioVal = (root, name) => (root.querySelector(`input[name="${name}"]:checked`) || {}).value || '';
 const setRadio = (root, name, v) => root.querySelectorAll(`input[name="${name}"]`).forEach(r => r.checked = r.value === v);
@@ -1309,6 +1382,8 @@ setupDetails(F('cDetails')); setupDetails(F('fDetails'));
    Klik = laatst gebruikte patiënten, typen = filteren op nummer of naam. Pijltjes, Enter/Tab, Esc. */
 function relDays(iso){ if (!iso) return ''; const n = daysBetween(ymd(new Date(iso)), todayStr()); return n <= 0 ? 'vandaag' : n === 1 ? 'gisteren' : n < 30 ? `${n} dagen geleden` : shortDate(iso); }
 function markStart(text, q){ const t = String(text || ''); if (!q) return esc(t); const i = t.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(t) : esc(t.slice(0,i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); }
+// Klant van het formulier waar dit veld in staat
+const formCust = el => (el.closest('#editor') ? F('fCust') : F('cCust')).value || '';
 const Picker = (() => {
   const box = document.createElement('div');
   box.className = 'ac-list'; box.hidden = true; box.setAttribute('role','listbox');
@@ -1316,7 +1391,7 @@ const Picker = (() => {
   const nrEl = () => row.querySelector('.pt-nr'), nameEl = () => row.querySelector('.pt-name');
   const isPt = el => el && el.matches && el.matches('.pt-nr, .pt-name');
   function draw(){
-    const q = src.value.trim(), isNr = src === nrEl(), exact = q && Patients.map[q];
+    const q = src.value.trim(), isNr = src === nrEl(), exact = q && Patients.find(formCust(src), q);
     box.innerHTML = `<div class="ac-head">${q ? 'Gevonden' : 'Laatst gebruikt'}</div>`
       + items.map((p,i) => `<button type="button" tabindex="-1" role="option" class="ac-item${i === hi ? ' hi' : ''}" data-i="${i}" aria-selected="${i === hi}"><b>${markStart(p.nr, isNr ? q : '')}</b><span>${markStart(p.name || '—', isNr ? '' : q)}</span><small>${relDays(p.lastUsedAt)}</small></button>`).join('')
       + (isNr && q && !exact ? `<div class="ac-new">${items.length ? 'Niet in de lijst? ' : ''}<b>${esc(q)}</b> wordt bij opslaan als nieuwe patiënt bewaard.</div>` : '');
@@ -1333,7 +1408,7 @@ const Picker = (() => {
     const host = el.closest('dialog') || document.body;
     if (box.parentNode !== host) host.appendChild(box);
     const q = src.value.trim(), isNr = src === nrEl();
-    items = Patients.search(q);
+    items = Patients.search(q, formCust(src));
     if (!items.length && !(isNr && q)){ close(); return; }
     hi = q && items.length ? 0 : -1;
     box.hidden = false; draw(); place();
@@ -1349,7 +1424,7 @@ const Picker = (() => {
   document.addEventListener('input', e => {
     if (!isPt(e.target)) return;
     open(e.target);
-    if (e.target.matches('.pt-nr')){ const p = Patients.map[e.target.value.trim()], nm = e.target.closest('.pt-row').querySelector('.pt-name'); if (p && !nm.value.trim()) nm.value = p.name; }
+    if (e.target.matches('.pt-nr')){ const p = Patients.find(formCust(e.target), e.target.value.trim()), nm = e.target.closest('.pt-row').querySelector('.pt-name'); if (p && !nm.value.trim()) nm.value = p.name; }
   });
   document.addEventListener('focusout', e => { if (e.target === src) setTimeout(() => { if (!row || !row.contains(document.activeElement)) close(); }, 120); });
   document.addEventListener('keydown', e => {
@@ -1418,10 +1493,12 @@ function openComposer(o){
   if (!wasOpen || o.date){
     composer.reset();
     showDetails(F('cDetails'), '', {});
-    F('cTime').innerHTML = timeOpts; F('cAssignee').innerHTML = assignOpts(); F('cPrio').innerHTML = prioOpts;
+    F('cTime').innerHTML = timeOpts; F('cPrio').innerHTML = prioOpts;
+    // In de agenda van alle klanten kies je bewust een klant, zodat werk nooit op de verkeerde factuur komt
+    fillCust('c', viewCust() || (Customers.multi() ? '' : DEFAULT_CUST));
     F('cDate').value = o.date || nextWorkday();
     ensureOption(F('cTime'), o.time !== undefined ? o.time : settings.lastTime);
-    F('cAssignee').value = settings.lastAssignee ?? 'eng';
+    F('cAssignee').value = settings.lastAssignee ?? 'eng'; fillAssign('c');
     F('cPrio').value = '';
   }
   F('cDays').innerHTML = days().slice(0,5).map(d => `<button type="button" data-d="${d}" title="${fmtDay(d)}">${DOW[dowIdx(parseYmd(d))]}</button>`).join('');
@@ -1445,9 +1522,10 @@ composer.addEventListener('submit', e => {
   const errs = validateBase(type, date);
   const det = type ? readDetails(F('cDetails'), type) : {d:{}, errs:[]};
   errs.push(...det.errs);
+  if (!F('cCust').value) errs.unshift('Kies een klant.');
   if (errs.length){ F('cErr').textContent = errs.join(' '); F('cErr').hidden = false; return; }
   const now = nowIso();
-  const t = Object.assign({id:uid(), createdAt:now, createdBy:settings.me, history:[], status:comp.status, type,
+  const t = Object.assign({id:uid(), createdAt:now, createdBy:actor(), history:[], status:comp.status, type, customer:F('cCust').value,
     typeCustom:'', shade:'', shadeCustom:'', patientNr:'', patientName:'',
     dueDate:date, dueTime:F('cTime').value, assignee:F('cAssignee').value, priority:F('cPrio').value, note:''}, det.d);
   settings.lastTime = t.dueTime; settings.lastAssignee = t.assignee; saveSettings();
@@ -1472,7 +1550,10 @@ function openEditor(id){
   showDetails(F('fDetails'), t.type, t);
   F('fDate').value = t.dueDate || '';
   F('fTime').innerHTML = timeOpts; ensureOption(F('fTime'), t.dueTime || '');
-  F('fAssignee').innerHTML = assignOpts(); F('fAssignee').value = t.assignee || '';
+  const billed = t.invoiceId && window.Billing && window.Billing.S.invoices.find(i => i.id === t.invoiceId && i.status !== 'concept');
+  fillCust('f', custOf(t), !!billed);
+  F('fCustHint').textContent = billed ? 'Staat al op een geaccepteerde of verstuurde factuur.' : '';
+  F('fAssignee').value = t.assignee || '';
   F('fPrio').innerHTML = prioOpts; F('fPrio').value = t.priority || '';
   F('fNote').value = t.note || '';
   F('fErr').hidden = true;
@@ -1502,6 +1583,7 @@ edForm.addEventListener('submit', e => {
   TYPE_FIELDS.forEach(k => delete t[k]);
   Object.assign(t, {typeCustom:'', shade:'', shadeCustom:'', patientNr:'', patientName:''}, det.d,
     {type, dueDate:date, dueTime:F('fTime').value, assignee:F('fAssignee').value, priority:F('fPrio').value, note:F('fNote').value.trim(), status});
+  if (F('fCust').value && F('fCust').value !== custOf(before)) t.customer = F('fCust').value;
   if (status !== before.status){ t.completedAt = status === 'done' ? nowIso() : null; if (status === 'done') snapshotLots(t); }
   const ch = [...new Set(Object.keys(FIELD_NAMES).filter(k => JSON.stringify(before[k] ?? '') !== JSON.stringify(t[k] ?? '')).map(k => FIELD_NAMES[k]))];
   editor.close();
@@ -1626,13 +1708,14 @@ splitter.addEventListener('dblclick', () => { settings.split = .5; applySplit();
 let arcFilter = 'all';
 function renderArchive(){
   const q = F('arcSearch').value.trim().toLowerCase();
-  let list = Store.tasks.filter(t => arcFilter === 'deleted' ? !!t.deleted : !t.deleted && (arcFilter === 'all' || (arcFilter === 'done' ? t.status === 'done' : t.status !== 'done')));
+  const mine = Store.tasks.filter(inView);
+  let list = mine.filter(t => arcFilter === 'deleted' ? !!t.deleted : !t.deleted && (arcFilter === 'all' || (arcFilter === 'done' ? t.status === 'done' : t.status !== 'done')));
   if (q) list = list.filter(t => searchText(t).includes(q));
   list.sort((a,b) => (b.createdAt||'').localeCompare(a.createdAt||''));
-  F('arcCount').textContent = `${list.length} van ${Store.tasks.length}`;
+  F('arcCount').textContent = `${list.length} van ${mine.length}`;
   F('arcBody').innerHTML = list.length ? list.map(t => `<tr data-id="${esc(t.id)}" tabindex="0">
       <td class="mono">${fmtStampShort(t.createdAt)}<small>door ${esc(personName(t.createdBy))}</small></td>
-      <td class="t-${esc(t.type)}"><i class="sw" style="margin-right:7px"></i>${esc(typeLabel(t))}</td>
+      <td class="t-${esc(t.type)}"><i class="sw" style="margin-right:7px"></i>${esc(typeLabel(t))}${custChip(t) ? `<br>${custChip(t)}` : ''}</td>
       <td class="mono">${esc(t.patientNr || '—')}</td>
       <td>${esc(t.patientName || '—')}</td>
       <td class="mono">${esc(shadeLabel(t) || '—')}</td>
@@ -1688,11 +1771,18 @@ F('loginForm').addEventListener('submit', async e => {
   toast('Ingelogd. Je ziet nu de gedeelde planner.');
 });
 F('logoutBtn').addEventListener('click', async () => { setDlg.close(); await Sync.client.auth.signOut(); });
-document.querySelectorAll('.who button').forEach(b => b.addEventListener('click', () => { settings.me = b.dataset.who; saveSettings(); render(); toast(`Je werkt nu als ${personName(settings.me)}`); }));
+F('whoSeg').addEventListener('click', e => {
+  const b = e.target.closest('[data-who]'); if (!b) return;
+  settings.me = b.dataset.who; saveSettings();
+  if (comp.open) fillCust('c', viewCust() || F('cCust').value);
+  render();
+  window.dispatchEvent(new Event('lab:cust'));
+  toast(viewCust() === null ? (Customers.multi() ? 'Je ziet de opdrachten van al je klanten' : `Je werkt nu als ${personName('eng')}`) : `Je ziet de agenda van ${Customers.name(viewCust())}`);
+});
 document.querySelectorAll('[data-scope]').forEach(b => b.addEventListener('click', () => { settings.scope = b.dataset.scope; saveSettings(); document.querySelectorAll('[data-scope]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderList(); }));
 document.querySelectorAll('[data-scope]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.scope === settings.scope)));
 F('listSearch').addEventListener('input', renderList);
-F('overChip').addEventListener('click', () => { const first = Store.live().filter(t => dueState(t) === 'over').sort(byDue)[0]; if (first){ weekStart = mondayOf(parseYmd(first.dueDate)); render(); } });
+F('overChip').addEventListener('click', () => { const first = Store.shown().filter(t => dueState(t) === 'over').sort(byDue)[0]; if (first){ weekStart = mondayOf(parseYmd(first.dueDate)); render(); } });
 F('prevWeek').addEventListener('click', () => { weekStart = addDays(weekStart, -7); render(); });
 F('nextWeek').addEventListener('click', () => { weekStart = addDays(weekStart, 7); render(); });
 F('todayBtn').addEventListener('click', () => { weekStart = mondayOf(new Date()); render(); });
@@ -1803,16 +1893,18 @@ F('lotAddForm').addEventListener('submit', async e => {
 });
 
 // Voor facturen.js
-window.LabApp = {Store, Sync, Lots, Patients, settings, commit, toast, esc, F, isAdmin, typeLabel, shadeKey, shadeLabel, ptList, lotMaterialLabel, lotNeeds,
+window.LabApp = {custOf, viewCust, DEFAULT_CUST, Store, Sync, Lots, Patients, settings, commit, toast, esc, F, isAdmin, typeLabel, shadeKey, shadeLabel, ptList, lotMaterialLabel, lotNeeds,
   MULTI, ARCH_TYPES, TYPES, nowIso, uid, clone, todayStr, ymd, parseYmd, addDays, mondayOf, isoWeek, fmtDay, fmtStampShort, readLS, writeLS, ONLINE,
   openEditor, showView, personName, MON, DOW, dowIdx, statusIcon, get currentView(){ return currentView; }};
 
 /* ---------- start ---------- */
 if (!Store.init() && !ONLINE.url) seedExamples();
 if (ONLINE.url) Store.tasks = Store.tasks.filter(t => !t.example);
+Customers.init();
 Patients.init();
 Lots.init();
 applyRole();
+if (!ONLINE.url) Customers.load().then(render);
 if (!ONLINE.url) fixScanTypes();
 applySplit();
 render();
