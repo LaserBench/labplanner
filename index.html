@@ -163,7 +163,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ac-type{flex:1;min-width:0;font-weight:700;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac-pt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac-pt b{font-weight:600;margin-right:4px}
-.ac-meta{display:flex;flex-wrap:wrap;gap:4px}
+.ac-meta{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.ac-meta .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .acard.done{opacity:.6}
 .acard.done .ac-pt{text-decoration:line-through}
 .acard.lifted,.lrow.lifted{opacity:.3}
@@ -283,6 +284,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .chk{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer}
 .chk input{width:17px;height:17px;accent-color:var(--accent)}
 .steg-grid{display:flex;gap:18px;flex-wrap:wrap}
+.incisal-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.incisal-row input{width:120px;font-size:16px;font-weight:600;text-align:center}
+.incisal-row .hint{flex:1 1 220px}
+.req{font-size:10.5px;font-weight:700;color:var(--danger);text-transform:uppercase;letter-spacing:.05em;margin-left:4px}
+.chip.incchip{font-family:var(--f-mono);color:var(--t-scan);border-color:color-mix(in srgb,var(--t-scan) 45%,transparent)}
 .scanbig{display:flex;align-items:center;gap:12px;padding:12px 14px;border:2px dashed var(--t-scan);border-radius:10px;font:800 15px/1 var(--f-ui);letter-spacing:.06em;color:var(--t-scan);cursor:pointer;background:var(--t-scan-bg)}
 .scanbig input{width:20px;height:20px;accent-color:var(--t-scan)}
 .chip.arch{color:var(--fg-2)}
@@ -657,7 +663,7 @@ const STATUSES = [{k:'busy',label:'Mee bezig'},{k:'todo',label:'Te doen'},{k:'wa
 const PRIOS = [{k:'urgent',label:'Spoed'},{k:'high',label:'Hoog'},{k:'normal',label:'Normaal'},{k:'low',label:'Laag'},{k:'',label:'Geen'}];
 const DOW = ['ma','di','wo','do','vr','za','zo'];
 const MON = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-const FIELD_NAMES = {type:'type',typeCustom:'omschrijving',shade:'tandkleur',shadeCustom:'tandkleur',patientNr:'patiëntnummer',patientName:'naam',patients:'patiënten',arches:'kaken',customer:'klant',steg:'steg',scanSteg:'ontwerp steg',dueDate:'datum',dueTime:'tijd',status:'status',assignee:'voor',priority:'prioriteit',note:'notitie'};
+const FIELD_NAMES = {type:'type',typeCustom:'omschrijving',shade:'tandkleur',shadeCustom:'tandkleur',patientNr:'patiëntnummer',patientName:'naam',patients:'patiënten',arches:'kaken',customer:'klant',steg:'steg',scanSteg:'ontwerp steg',incisal:'stand incisaalstift',dueDate:'datum',dueTime:'tijd',status:'status',assignee:'voor',priority:'prioriteit',note:'notitie'};
 const MULTI = new Set(['tryin','lepel']);          // meerdere patiënten per opdracht
 const ARCH_TYPES = new Set(['base','imm']);        // boven/onder per patiënt
 const ADMIN_EMAIL = 'info@nmept.com';              // ziet Facturatie en Lotnummers
@@ -984,6 +990,7 @@ const unitCount = t => (t.patients || []).reduce((n,p) => n + (p.boven ? 1 : 0) 
 function detailChips(t){
   const c = [];
   const cc = custChip(t); if (cc) c.push(cc);
+  if (t.type === 'scan' && t.incisal !== undefined && t.incisal !== null) c.push(`<span class="chip incchip" title="Stand incisaalstift">Incisaal ${esc(fmtIncisal(t.incisal))}</span>`);
   if (t.type === 'scan' && t.scanSteg) c.push('<span class="chip scanflag">INCL. ONTWERP STEG</span>');
   if (ARCH_TYPES.has(t.type) && t.arches){
     for (const a of ['boven','onder']){
@@ -999,6 +1006,14 @@ function detailChips(t){
   const sc = shadeChip(t); if (sc) c.push(sc);
   return c.join('');
 }
+// Stand incisaalstift: getal van -10 t/m 10 (komma of punt, plus of min, ook het lange minteken)
+function parseIncisal(raw){
+  const t = String(raw || '').trim().replace(',', '.').replace(/[−–]/g, '-').replace(/^\+/, '');
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  const v = +t;
+  return v >= -10 && v <= 10 ? v : null;
+}
+const fmtIncisal = v => (v > 0 ? '+' : '') + String(v).replace('.', ',');
 const searchText = t => [typeLabel(t), Customers.name(custOf(t)), shadeLabel(t), t.note, ...ptList(t).flatMap(p => [p.nr, p.name])].join(' ').toLowerCase();
 function statusIcon(k, size){
   const s = size || 16;
@@ -1286,6 +1301,7 @@ function detailsHtml(type, d, pfx){
     const s = d.steg || {};
     h += `<div class="dsec"><div class="steg-grid"><div><span class="mini">Type steg</span>${seg('stegtype', s.split ? 'gesplitst' : 'normaal', [['normaal','Normaal'],['gesplitst','Gesplitst', (s.implants || 0) < 4]])}</div><div><span class="mini">Aantal implantaten</span>${seg('implants', s.implants || '', [2,3,4,5,6].map(n => [n, String(n)]))}</div></div><div class="hint">Gesplitst kan vanaf 4 implantaten.</div></div>`;
   }
+  if (type === 'scan') h += `<div class="dsec incisal"><label class="mini" for="${pfx}Incisal">Stand incisaalstift <b class="req">verplicht</b></label><div class="incisal-row"><input type="text" class="d-incisal mono" id="${pfx}Incisal" inputmode="decimal" autocomplete="off" placeholder="−10 t/m 10" value="${d.incisal === undefined || d.incisal === null ? '' : esc(fmtIncisal(d.incisal))}" aria-describedby="${pfx}IncisalHint"><span class="hint" id="${pfx}IncisalHint">Een waarde van −10 tot en met 10. Niets ingevuld? Dan kan de opdracht niet worden opgeslagen.</span></div></div>`;
   if (type === 'scan') h += `<label class="scanbig"><input type="checkbox" class="d-scansteg"${d.scanSteg ? ' checked' : ''}> INCL. ONTWERP STEG</label>`;
   return h;
 }
@@ -1329,7 +1345,14 @@ function readDetails(root, type){
     if (!n) errs.push('Kies het aantal implantaten.');
     if (d.steg.split && n < 4) errs.push('Een gesplitste steg kan pas vanaf 4 implantaten.');
   }
-  if (type === 'scan') d.scanSteg = !!(root.querySelector('.d-scansteg') || {}).checked;
+  if (type === 'scan'){
+    d.scanSteg = !!(root.querySelector('.d-scansteg') || {}).checked;
+    const raw = (root.querySelector('.d-incisal') || {value:''}).value.trim();
+    const v = parseIncisal(raw);
+    if (!raw) errs.push('Vul de stand van de incisaalstift in.');
+    else if (v === null) errs.push('Stand incisaalstift moet een getal van −10 tot en met 10 zijn.');
+    else d.incisal = v;
+  }
   return {d, errs};
 }
 // Bewaart de ingevulde patiënt als je van type wisselt
@@ -1476,7 +1499,7 @@ function validateBase(type, date){
   if (!date) errs.push('Kies op welke dag het klaar moet zijn.');
   return errs;
 }
-const TYPE_FIELDS = ['typeCustom','shade','shadeCustom','patientNr','patientName','patients','arches','steg','scanSteg'];
+const TYPE_FIELDS = ['typeCustom','shade','shadeCustom','patientNr','patientName','patients','arches','steg','scanSteg','incisal'];
 
 /* ---------- aanmaakblok ---------- */
 function syncComposer(){
